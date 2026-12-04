@@ -18,8 +18,8 @@ if modo.startswith("Practicar"):
     base = ejemplo()
     st.info("Datos inventados para aprender. Sustitúyelos por tus series oficiales para el proyecto.")
 else:
-    st.write("Escribe los niveles mensuales en la plantilla. Usa el FIX promedio en pesos por dólar y el índice de precios de mercancías. Conserva la columna fecha como texto AAAA-MM.")
-    archivo = st.file_uploader("Sube la plantilla completa (CSV con coma o punto y coma)", type="csv")
+    st.write("Sube Base_regresion_FIX_rezago_3.csv o el CSV de niveles originales. Si llenas la plantilla, usa el FIX desde septiembre de 2022 y el índice de mercancías desde diciembre de 2022.")
+    archivo = st.file_uploader("Sube el archivo CSV", type="csv")
     if archivo is None:
         st.stop()
     try:
@@ -40,13 +40,13 @@ pa, pb = coefs["Valor p"]
 datos["Y estimada"] = a + b * datos.X
 datos["Residuo"] = datos.Y - datos["Y estimada"]
 st.header("2 · Mira cuánto cambió cada variable")
-st.write("Cada fila compara un mes con el anterior. X mide cuánto cambió el precio del dólar. Y mide cuánto cambiaron los precios de las mercancías. Para ambas usamos 100 × (nivel actual / nivel anterior − 1).")
+st.write("Y mide la inflación mensual de mercancías. X usa la variación mensual del FIX de tres meses antes. Por ejemplo, para enero de 2023, X compara octubre con septiembre de 2022.")
 st.dataframe(datos)
 st.header("3 · Lee el resultado")
 ecuacion = f"Y estimada = {a:.4f} {b:+.4f} × X"
 st.code(ecuacion)
 direccion = "mayor" if b >= 0 else "menor"
-lectura = (f"Al comparar dos meses, si el dólar subió un punto porcentual más en uno de ellos, "
+lectura = (f"Por cada punto porcentual adicional en la variación del FIX tres meses antes, "
            f"la recta estima una inflación de mercancías {abs(b):.4f} puntos porcentuales {direccion} en ese mes.")
 st.write(lectura)
 ajuste = f"El modelo recoge el {100*r2:.1f}% de la variación observada en la inflación mensual durante estos {len(datos)} meses."
@@ -64,13 +64,13 @@ def lectura_p(nombre, p):
 prueba_b = lectura_p("Coeficiente de la pendiente", pb)
 prueba_a = lectura_p("Término constante", pa)
 st.write(prueba_b)
-st.write(f"Si el dólar se mantuviera al mismo precio, la recta estima una inflación de {a:.4f}%. {prueba_a}")
-limite = ("La pendiente mide una asociación en el mismo mes. Otros factores también pueden mover los precios "
+st.write(f"Si la variación del FIX tres meses antes fuera cero, la recta estima una inflación de {a:.4f}%. {prueba_a}")
+limite = ("La pendiente mide una asociación con el cambio del FIX de tres meses antes. Otros factores también pueden mover los precios "
           "y el ajuste puede tardar varios meses. Los valores p y los intervalos son los clásicos de MCO "
           "y pueden ser imprecisos si los errores de meses cercanos se parecen o cambia su variabilidad.")
 st.caption(limite)
 st.subheader("Prueba un cambio del dólar")
-escenario = st.number_input("¿Cuánto varía el precio del dólar en un mes? (%)", value=1.0, step=0.5)
+escenario = st.number_input("¿Cuánto cambió el FIX tres meses antes? (%)", value=1.0, step=0.5)
 st.write(f"Inflación estimada: {a+b*escenario:.3f}%. Diferencia frente a un dólar sin cambio: {b*escenario:+.3f} puntos porcentuales.")
 if not datos.X.min() <= escenario <= datos.X.max():
     st.caption("Este escenario queda fuera del rango observado.")
@@ -79,7 +79,7 @@ fig, ax = plt.subplots(figsize=(7, 4))
 ax.scatter(datos.X, datos.Y, color="#087978", alpha=.75)
 orden = datos.sort_values("X")
 ax.plot(orden.X, orden["Y estimada"], color="#a04721")
-ax.set(xlabel="Cambio mensual del tipo de cambio (%)", ylabel="Inflación mensual de mercancías (%)")
+ax.set(xlabel="Cambio mensual del FIX tres meses antes (%)", ylabel="Inflación mensual de mercancías (%)")
 fig.tight_layout()
 st.pyplot(fig)
 plt.close(fig)
@@ -91,7 +91,7 @@ with pd.ExcelWriter(salida, engine="xlsxwriter", engine_kwargs={"options":{"stri
     resumen.to_excel(writer, sheet_name="Lectura", index=False)
     coefs.to_excel(writer, sheet_name="Coeficientes", index=False)
     datos.to_excel(writer, sheet_name="Meses", index_label="fecha")
-    base.to_excel(writer, sheet_name="Niveles originales", index=False)
+    base.to_excel(writer, sheet_name="Archivo de entrada", index=False)
     writer.sheets["Lectura"].set_column("A:A", 95, writer.book.add_format({"text_wrap": True}))
 nombre = "practica_inventada" if modo.startswith("Practicar") else "resultados_mco"
 st.download_button("Descargar resultados en Excel", salida.getvalue(), nombre+".xlsx",
