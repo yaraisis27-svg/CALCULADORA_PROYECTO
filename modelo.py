@@ -2,8 +2,8 @@ import numpy as np
 import pandas as pd
 from scipy.stats import linregress, t
 
-MESES = pd.period_range("2022-09", "2026-08", freq="M")
-COLUMNAS_BASE = {"X_variacion_FIX_rezago_3_pct": "X", "Y_inflacion_mensual_pct": "Y"}
+MESES = pd.period_range("2022-12", "2026-08", freq="M")
+COLUMNAS_BASE = {"variacion_FIX_mensual_pct": "X", "Y_inflacion_mensual_pct": "Y"}
 CAMPOS = ["tipo_cambio", "indice_mercancias"]
 
 
@@ -18,7 +18,7 @@ def ejemplo():
     tabla = plantilla()
     azar = np.random.default_rng(17)
     cambio = azar.normal(0, 1.6, len(tabla))
-    inflacion = 0.3 + 0.1 * np.roll(cambio, 3) + azar.normal(0, 0.3, len(tabla))
+    inflacion = 0.3 + 0.1 * cambio + azar.normal(0, 0.3, len(tabla))
     tabla["tipo_cambio"] = 18 * np.cumprod(1 + cambio / 100)
     tabla["indice_mercancias"] = 120 * np.cumprod(1 + inflacion / 100)
     return tabla
@@ -32,11 +32,11 @@ def preparar(tabla):
     fechas = tabla.fecha.astype(str).str.strip()
     if not fechas.str.fullmatch(r"\d{4}-(0[1-9]|1[0-2])").all():
         raise ValueError("Escribe los meses con el formato AAAA-MM, por ejemplo 2023-01.")
-    tabla = tabla.copy()
+    tabla = tabla.drop(columns=["fecha", "X_variacion_FIX_rezago_3_pct"], errors="ignore").copy()
     tabla.index = fechas
     if tabla.index.has_duplicates:
         raise ValueError("Hay meses repetidos. Deja una sola fila por mes.")
-    meses = (MESES[4:] if procesada else MESES).astype(str)
+    meses = (MESES[1:] if procesada else MESES).astype(str)
     faltan = meses.difference(tabla.index)
     if len(faltan):
         raise ValueError("Faltan estos meses: " + ", ".join(faltan))
@@ -44,15 +44,14 @@ def preparar(tabla):
     for campo in campos:
         serie = tabla[campo].astype(str).str.strip().str.replace(",", ".", regex=False)
         tabla[campo] = pd.to_numeric(serie, errors="coerce")
-        requeridos = tabla.index >= "2022-12" if campo == "indice_mercancias" else slice(None)
-        valores = tabla.loc[requeridos, campo]
+        valores = tabla[campo]
         mal = ~np.isfinite(valores) if procesada else (~np.isfinite(valores)) | (valores <= 0)
         if mal.any():
             raise ValueError(f"Revisa {campo} en {', '.join(valores.index[mal])}. Revisa que el dato sea numérico y que los niveles sean mayores que cero.")
     if procesada:
         return tabla.assign(**{destino: tabla[origen] for origen, destino in COLUMNAS_BASE.items()})
     tasas = tabla[CAMPOS].pct_change(fill_method=None).mul(100)
-    return tabla.assign(X=tasas.tipo_cambio.shift(3), Y=tasas.indice_mercancias).iloc[4:].copy()
+    return tabla.assign(X=tasas.tipo_cambio, Y=tasas.indice_mercancias).iloc[1:].copy()
 
 
 def estimar(datos):
