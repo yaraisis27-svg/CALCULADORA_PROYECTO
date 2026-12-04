@@ -89,6 +89,11 @@ st.write("Residuo = inflación observada − inflación estimada. Un residuo pos
 residuos = datos[["Y", "Y estimada", "Residuo"]].rename(columns={
     "Y": "Observada (%)", "Y estimada": "Estimada (%)", "Residuo": "Residuo (puntos porcentuales)"
 })
+errores = datos["Residuo"].sort_index()
+suma_cuadrados = errores.pow(2).sum()
+dw = errores.diff().pow(2).sum() / suma_cuadrados if suma_cuadrados > 0 else None
+st.metric("Estadístico de Durbin–Watson", f"{dw:.2f}" if dw is not None else "Indefinido")
+st.caption("Compara los residuos de meses consecutivos. La escala va de 0 a 4. Cerca de 2 hay poca señal de autocorrelación de primer orden. Hacia 0, los errores tienden a parecerse de un mes al siguiente. Hacia 4, tienden a alternar de signo. Esta lectura es orientativa.")
 st.dataframe(residuos.style.format("{:.4f}"))
 st.subheader("Gráfica 2. Residuos mensuales")
 fig, ax = plt.subplots(figsize=(8, 3))
@@ -109,6 +114,10 @@ with pd.ExcelWriter(salida, engine="xlsxwriter", engine_kwargs={"options":{"stri
     datos.to_excel(writer, sheet_name="Meses", index_label="fecha")
     residuos.to_excel(writer, sheet_name="Residuos", index_label="Mes")
     writer.sheets["Residuos"].set_column("A:D", 27)
+    hoja_residuos = writer.sheets["Residuos"]
+    hoja_residuos.write("F1", "Durbin–Watson")
+    hoja_residuos.write("F2", dw if dw is not None else "Indefinido")
+    hoja_residuos.set_column("F:F", 20)
     base.to_excel(writer, sheet_name="Archivo de entrada", index=False)
     writer.sheets["Lectura"].set_column("A:A", 95, writer.book.add_format({"text_wrap": True}))
 nombre = "practica_inventada" if modo.startswith("Practicar") else "resultados_mco"
